@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KHTN 6 - Bài 25: Hệ thống phân loại sinh vật (Hình 25.5)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Quicksand & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+  <!-- QR Code Generator (qrcodejs) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- QR Code Scanner (jsQR) -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <!-- PeerJS for Wireless Phone Scanner -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+  <style>
+    :root {
+      --primary: #10b981;
+      --primary-dark: #059669;
+      --bg-nature: #f0fdf4;
+    }
+    body {
+      font-family: 'Quicksand', sans-serif;
+      background: linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 50%, #fefce8 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    /* Hiệu ứng rung khi nối sai */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-8px); }
+      40%, 80% { transform: translateX(8px); }
+    }
+    .animate-shake {
+      animation: shake 0.45s ease-in-out;
+    }
+    /* Hiệu ứng bật sáng khi nhận thẻ */
+    @keyframes popIn {
+      0% { transform: scale(0.85); opacity: 0.6; }
+      70% { transform: scale(1.06); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    /* Giao diện thẻ in A4 (4 thẻ / trang) */
+    .qr-card {
+      border: 2px dashed #64748b;
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .qr-compass {
+      position: relative;
+      display: inline-grid;
+      grid-template-columns: 28px 180px 28px;
+      grid-template-rows: 28px 180px 28px;
+      align-items: center;
+      justify-items: center;
+      gap: 4px;
+    }
+    .qr-label {
+      font-weight: 800;
+      font-size: 20px;
+      line-height: 1;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qr-label.top { grid-column: 2; grid-row: 1; }
+    .qr-label.right { grid-column: 3; grid-row: 2; transform: rotate(90deg); }
+    .qr-label.bottom { grid-column: 2; grid-row: 3; transform: rotate(180deg); }
+    .qr-label.left { grid-column: 1; grid-row: 2; transform: rotate(-90deg); }
+    .qr-box {
+      grid-column: 2;
+      grid-row: 2;
+      width: 180px;
+      height: 180px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #fff;
+      padding: 6px;
+      border: 2px solid #0f172a;
+      border-radius: 6px;
+    }
+    .qr-box img, .qr-box canvas {
+      width: 100% !important;
+      height: 100% !important;
+      image-rendering: pixelated;
+    }
+
+    /* Quy tắc in A4: đúng 4 thẻ / trang */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-only-grid {
+        display: grid !important;
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 10mm !important;
+        width: 100% !important;
+      }
+      .qr-card {
+        height: 132mm !important;
+        border: 2px dashed #475569 !important;
+        box-shadow: none !important;
+      }
+      .qr-compass {
+        grid-template-columns: 32px 200px 32px;
+        grid-template-rows: 32px 200px 32px;
+      }
+      .qr-box {
+        width: 200px;
+        height: 200px;
+      }
+      .qr-card:nth-child(4n) {
+        page-break-after: always;
+        break-after: page;
+      }
+    }
+
+    /* Video scanner chống màn hình đen */
+    video.scanner-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: transparent !important;
+    }
+    /* Thanh cuộn gọn đẹp */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #ecfdf5; }
+    ::-webkit-scrollbar-thumb { background: #10b981; border-radius: 99px; }
+  </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+  <!-- ==================== CHẾ ĐỘ MÁY QUÉT ĐIỆN THOẠI (MOBILE SCANNER) ==================== -->
+  <div id="mobile-scanner-view" class="hidden fixed inset-0 z-50 bg-slate-900 text-white flex flex-col">
+    <!-- Header nhỏ gọn -->
+    <div class="flex items-center justify-between px-4 py-3 bg-emerald-700/95 backdrop-blur shadow-md z-20">
+      <div class="flex items-center gap-2">
+        <span class="inline-block w-3 h-3 rounded-full bg-amber-300 animate-pulse" id="scanner-conn-dot"></span>
+        <div>
+          <div class="font-bold text-sm leading-tight">Máy quét QR Lớp 6</div>
+          <div id="scanner-conn-text" class="text-xs text-emerald-100">Đang kết nối...</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="scanner-counter" class="bg-white/20 px-3 py-1 rounded-full text-sm font-bold">Đã quét: 0/36 HS</span>
+        <button id="btn-switch-cam" class="bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded-xl text-sm font-bold active:scale-95 transition">
+          🔄 Đổi cam
+        </button>
+      </div>
+    </div>
+
+    <!-- Khung Video Camera toàn màn hình -->
+    <div class="relative flex-1 overflow-hidden flex items-center justify-center">
+      <video id="mobile-video" class="scanner-video" autoplay playsinline muted></video>
+      <canvas id="mobile-canvas" class="hidden"></canvas>
+
+      <!-- Khung ngắm tâm -->
+      <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+        <div class="w-64 h-64 sm:w-72 sm:h-72 border-4 border-emerald-400/90 rounded-3xl shadow-[0_0_0_9999px_rgba(0,0,0,0.35)] relative">
+          <div class="absolute -top-8 left-1/2 -translate-x-1/2 bg-emerald-500 text-white text-xs font-bold px-3 py-1 rounded-full whitespace-nowrap">
+            Hướng cạnh A / B / C / D lên TRÊN
+          </div>
+          <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-0.5 bg-emerald-300/70"></div>
+          <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-6 w-0.5 bg-emerald-300/70"></div>
+        </div>
+      </div>
+
+      <!-- Thông báo nổi khi quét thành công (1 giây) -->
+      <div id="mobile-scan-toast" class="hidden absolute top-16 left-1/2 -translate-x-1/2 z-30 bg-emerald-600 border-2 border-white text-white px-6 py-3 rounded-2xl shadow-2xl text-center min-w-[260px] animate-pop">
+        <div id="toast-student-name" class="font-bold text-lg leading-tight"></div>
+        <div id="toast-student-ans" class="text-2xl font-extrabold text-amber-300 mt-0.5"></div>
+      </div>
+
+      <!-- Thông báo lỗi quyền camera -->
+      <div id="mobile-cam-error" class="hidden absolute inset-x-4 bottom-24 z-30 bg-rose-600 text-white p-4 rounded-2xl shadow-xl text-center font-semibold">
+      </div>
+    </div>
+
+    <!-- Footer thoát về chế độ máy tính -->
+    <div class="px-4 py-3 bg-slate-800/90 flex items-center justify-between text-xs z-20">
+      <span id="mobile-room-badge" class="font-mono text-emerald-300 font-bold">Phòng: ----</span>
+      <button onclick="exitScannerMode()" class="text-slate-300 hover:text-white underline font-semibold">
+        Quay về màn hình chính
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== GIAO DIỆN MÁY TÍNH (MAIN HOST APP) ==================== -->
+  <div id="host-app" class="min-h-screen flex flex-col">
+
+    <!-- Thanh tiêu đề & Điều hướng -->
+    <header class="no-print sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-emerald-200 shadow-sm">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <!-- Logo & Title -->
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center text-2xl shadow-md">
+            🌿
+          </div>
+          <div>
+            <h1 class="font-extrabold text-lg sm:text-xl text-emerald-900 leading-tight">
+              KHTN 6 • Bài 25: Hệ thống phân loại sinh vật
+            </h1>
+            <p class="text-xs sm:text-sm text-emerald-700 font-semibold">
+              Hình 25.5 • Trò chơi tương tác &amp; Thẻ QR Plickers (36 Học sinh)
+            </p>
+          </div>
+        </div>
+
+        <!-- Nút kết nối điện thoại & Webcam -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="phone-status-badge" class="hidden items-center gap-1.5 bg-emerald-100 text-emerald-800 border border-emerald-300 px-3 py-1.5 rounded-full text-sm font-bold">
+            ✅ Đã kết nối Điện thoại quét
+          </div>
+          <button onclick="openPhoneModal()" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold px-4 py-2 rounded-xl shadow-md transition active:scale-95 flex items-center gap-2 text-sm">
+            📱 Kết nối Điện thoại quét
+          </button>
+          <button onclick="toggleWebcamScanner()" id="btn-webcam-toggle" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-3.5 py-2 rounded-xl shadow-md transition active:scale-95 flex items-center gap-1.5 text-sm">
+            📷 Webcam dự phòng
+          </button>
+        </div>
+      </div>
+
+      <!-- Thanh 4 Tabs -->
+      <div class="max-w-7xl mx-auto px-4 pb-2 flex gap-2 overflow-x-auto">
+        <button onclick="switchTab(1)" id="tab-btn-1" class="tab-btn px-4 py-2 rounded-xl font-bold text-sm whitespace-nowrap transition bg-emerald-600 text-white shadow">
+          📇 Tab 1: Quản lý &amp; In 36 thẻ QR
+        </button>
+        <button onclick="switchTab(2)" id="tab-btn-2" class="tab-btn px-4 py-2 rounded-xl font-bold text-sm whitespace-nowrap transition bg-emerald-50 text-emerald-800 hover:bg-emerald-100">
+          🎯 Tab 2: Chặng 1 - Thử thách phân loại
+        </button>
+        <button onclick="switchTab(3)" id="tab-btn-3" class="tab-btn px-4 py-2 rounded-xl font-bold text-sm whitespace-nowrap transition bg-emerald-50 text-emerald-800 hover:bg-emerald-100">
+          🔗 Tab 3: Chặng 2 - Ghép nối đặc điểm
+        </button>
+        <button onclick="switchTab(4)" id="tab-btn-4" class="tab-btn px-4 py-2 rounded-xl font-bold text-sm whitespace-nowrap transition bg-emerald-50 text-emerald-800 hover:bg-emerald-100">
+          🏆 Tab 4: Bảng vàng tổng kết
+        </button>
+      </div>
+    </header>
+
+    <!-- Nội dung chính -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5">
+
+      <!-- ==================== TAB 1: QUẢN LÝ & IN 36 THẺ QR ==================== -->
+      <section id="tab-1" class="tab-content">
+        <div class="no-print bg-white rounded-3xl p-5 shadow-md border border-emerald-100 mb-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-extrabold text-emerald-900">📇 Bộ 36 thẻ mã QR phản hồi nhanh (Kiểu Plickers)</h2>
+            <p class="text-slate-600 text-sm mt-1">
+              Mỗi thẻ có 4 đáp án ở 4 cạnh: <strong>Trên = A</strong>, <strong>Phải = B</strong>, <strong>Dưới = C</strong>, <strong>Trái = D</strong>. Học sinh giơ cạnh đáp án hướng lên trên khi quét.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="window.print()" class="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold px-5 py-2.5 rounded-xl shadow-md transition active:scale-95 flex items-center gap-2">
+              🖨️ In toàn bộ 36 thẻ QR (khổ A4)
+            </button>
+          </div>
+        </div>
+
+        <!-- Lưới 36 thẻ QR -->
+        <div id="qr-cards-grid" class="print-only-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <!-- Render bằng JS -->
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: CHẶNG 1 - THỬ THÁCH PHÂN LOẠI ==================== -->
+      <section id="tab-2" class="tab-content hidden">
+        <!-- Hình minh họa trực quan 6 sinh vật trong Hình 25.5 -->
+        <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-md border border-emerald-100 mb-5">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-lg sm:text-xl font-extrabold text-emerald-900">
+              🔬 Hình 25.5: Một số sinh vật đại diện
+            </h2>
+            <span class="text-xs sm:text-sm font-bold bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">
+              Quan sát và chọn đáp án đúng
+            </span>
+          </div>
+          <div id="organisms-gallery" class="grid grid-cols-3 sm:grid-cols-6 gap-3">
+            <!-- Render bằng SVG trực quan -->
+          </div>
+        </div>
+
+        <!-- Khu vực Câu hỏi + Bảng 36 học sinh -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Cột trái: Câu hỏi & Đáp án (7/12) -->
+          <div class="lg:col-span-7 flex flex-col gap-4">
+            <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-md border-2 border-emerald-200">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <span id="q-badge" class="bg-emerald-600 text-white font-extrabold px-4 py-1.5 rounded-full text-sm sm:text-base">
+                  Câu 1 / 3
+                </span>
+                <div class="flex items-center gap-2">
+                  <button onclick="prevQuestion()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 text-sm transition">⬅️ Trước</button>
+                  <button onclick="nextQuestion()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 text-sm transition">Sau ➡️</button>
+                </div>
+              </div>
+
+              <h3 id="q-text" class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug mb-5">
+                Đang tải câu hỏi...
+              </h3>
+
+              <!-- 4 phương án A, B, C, D -->
+              <div id="q-options" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+                <!-- Render bằng JS -->
+              </div>
+
+              <!-- Giải thích sau khi chốt -->
+              <div id="q-explanation" class="hidden bg-emerald-50 border-2 border-emerald-300 text-emerald-900 rounded-2xl p-4 mb-5 font-semibold text-base">
+              </div>
+
+              <!-- Nút điều khiển Chốt / Làm mới -->
+              <div class="flex flex-wrap items-center gap-3">
+                <button id="btn-reveal" onclick="revealAnswer()" class="flex-1 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-extrabold py-3 px-6 rounded-2xl shadow-lg text-lg transition active:scale-95">
+                  ✨ Chốt &amp; Hiện đáp án
+                </button>
+                <button onclick="resetCurrentQuestion()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-3 px-4 rounded-2xl transition active:scale-95">
+                  🔄 Quét lại câu này
+                </button>
+              </div>
+            </div>
+
+            <!-- Biểu đồ cột thống kê A/B/C/D (chỉ hiện sau khi chốt) -->
+            <div id="q-chart-card" class="hidden bg-white rounded-3xl p-5 shadow-md border border-emerald-100">
+              <h4 class="font-extrabold text-slate-800 text-lg mb-3">📊 Thống kê lựa chọn của lớp</h4>
+              <div id="q-chart-bars" class="grid grid-cols-4 gap-4 items-end h-44 pt-6 px-2 border-b-2 border-slate-200">
+                <!-- Render bằng JS -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Cột phải: Bảng 36 ô tên học sinh (5/12) -->
+          <div class="lg:col-span-5 bg-white rounded-3xl p-5 shadow-md border border-emerald-100 flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h3 class="font-extrabold text-lg text-emerald-900">📋 Trạng thái quét thẻ</h3>
+                <p class="text-xs text-slate-500 font-semibold">Xanh lá: Đã nhận (bí mật đáp án)</p>
+              </div>
+              <div id="q-scanned-count" class="bg-emerald-100 text-emerald-800 font-extrabold px-3 py-1 rounded-full text-sm">
+                0 / 36 HS
+              </div>
+            </div>
+
+            <!-- Lưới 36 ô tên -->
+            <div id="student-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 overflow-y-auto max-h-[540px] pr-1">
+              <!-- Render bằng JS -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: CHẶNG 2 - GHÉP NỐI ĐẶC ĐIỂM ==================== -->
+      <section id="tab-3" class="tab-content hidden">
+        <div class="bg-white rounded-3xl p-6 shadow-md border-2 border-emerald-200">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <div>
+              <h2 class="text-2xl font-extrabold text-emerald-900">🔗 Chặng 2: Ghép nối giới sinh vật với đặc điểm</h2>
+              <p class="text-slate-600 font-semibold mt-1">
+                Bấm chọn 1 mục ở <strong>Cột A</strong> rồi bấm mục tương ứng ở <strong>Cột B</strong> để vẽ đường nối!
+              </p>
+            </div>
+            <button onclick="resetMatchingGame()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold px-4 py-2 rounded-xl transition active:scale-95">
+              🔄 Chơi lại
+            </button>
+          </div>
+
+          <!-- Khu vực ghép nối có SVG vẽ đường ở giữa -->
+          <div id="matching-board" class="relative grid grid-cols-1 md:grid-cols-11 gap-6 items-center py-4">
+            <!-- SVG Layer vẽ đường nối (hiển thị tốt trên màn hình ngang / máy chiếu) -->
+            <svg id="matching-svg" class="hidden md:block pointer-events-none absolute inset-0 w-full h-full z-10"></svg>
+
+            <!-- Cột A: Giới sinh vật -->
+            <div class="md:col-span-4 flex flex-col gap-5 z-20">
+              <div class="text-center font-extrabold text-emerald-800 text-lg bg-emerald-50 py-2 rounded-xl border border-emerald-200">
+                CỘT A: Giới sinh vật
+              </div>
+              <button data-left="fungi" onclick="selectLeft('fungi')" class="match-left bg-amber-50 hover:bg-amber-100 border-2 border-amber-300 text-amber-950 rounded-2xl p-5 font-extrabold text-xl shadow-sm transition flex items-center gap-3 text-left">
+                <span class="text-3xl">🍄</span> 1. Giới Nấm
+              </button>
+              <button data-left="plant" onclick="selectLeft('plant')" class="match-left bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-300 text-emerald-950 rounded-2xl p-5 font-extrabold text-xl shadow-sm transition flex items-center gap-3 text-left">
+                <span class="text-3xl">🌿</span> 2. Giới Thực vật
+              </button>
+              <button data-left="animal" onclick="selectLeft('animal')" class="match-left bg-sky-50 hover:bg-sky-100 border-2 border-sky-300 text-sky-950 rounded-2xl p-5 font-extrabold text-xl shadow-sm transition flex items-center gap-3 text-left">
+                <span class="text-3xl">🐄</span> 3. Giới Động vật
+              </button>
+            </div>
+
+            <!-- Khoảng giữa cho đường nối -->
+            <div class="hidden md:block md:col-span-2"></div>
+
+            <!-- Cột B: Đặc điểm -->
+            <div class="md:col-span-5 flex flex-col gap-5 z-20">
+              <div class="text-center font-extrabold text-teal-800 text-lg bg-teal-50 py-2 rounded-xl border border-teal-200">
+                CỘT B: Đặc điểm
+              </div>
+              <button data-right="a" onclick="selectRight('a')" class="match-right bg-white hover:bg-slate-50 border-2 border-slate-300 text-slate-900 rounded-2xl p-5 font-bold text-lg shadow-sm transition text-left">
+                <span class="font-extrabold text-emerald-700">a.</span> Có lục lạp, không di chuyển
+              </button>
+              <button data-right="b" onclick="selectRight('b')" class="match-right bg-white hover:bg-slate-50 border-2 border-slate-300 text-slate-900 rounded-2xl p-5 font-bold text-lg shadow-sm transition text-left">
+                <span class="font-extrabold text-sky-700">b.</span> Không có lục lạp, di chuyển được
+              </button>
+              <button data-right="c" onclick="selectRight('c')" class="match-right bg-white hover:bg-slate-50 border-2 border-slate-300 text-slate-900 rounded-2xl p-5 font-bold text-lg shadow-sm transition text-left">
+                <span class="font-extrabold text-amber-700">c.</span> Không có lục lạp, không di chuyển
+              </button>
+            </div>
+          </div>
+
+          <!-- Thông báo chúc mừng -->
+          <div id="match-success-banner" class="hidden mt-6 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-2xl p-5 text-center shadow-lg animate-pop">
+            <div class="text-3xl mb-1">🎉🎊 Xuất sắc! Chúc mừng cả lớp! 🎊🎉</div>
+            <div class="font-bold text-lg">Các em đã ghép nối chính xác 100% đặc điểm của 3 giới sinh vật!</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: BẢNG VÀNG TỔNG KẾT ==================== -->
+      <section id="tab-4" class="tab-content hidden">
+        <div class="bg-white rounded-3xl p-6 shadow-md border-2 border-amber-200">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <div>
+              <h2 class="text-2xl font-extrabold text-amber-700">🏆 Bảng vàng xếp hạng lớp (36 học sinh)</h2>
+              <p class="text-slate-600 text-sm font-semibold">Mỗi câu trả lời đúng ở Chặng 1 được cộng +10 điểm.</p>
+            </div>
+            <button onclick="resetAllScores()" class="bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold px-4 py-2 rounded-xl text-sm transition">
+              🗑️ Đặt lại toàn bộ điểm
+            </button>
+          </div>
+
+          <div class="overflow-x-auto rounded-2xl border border-slate-200">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-emerald-600 text-white">
+                <tr>
+                  <th class="py-3 px-4 font-extrabold text-center w-20">Hạng</th>
+                  <th class="py-3 px-4 font-extrabold text-center w-20">STT</th>
+                  <th class="py-3 px-4 font-extrabold">Họ và tên học sinh</th>
+                  <th class="py-3 px-4 font-extrabold text-center w-28">Số câu đúng</th>
+                  <th class="py-3 px-4 font-extrabold text-center w-28">Tổng điểm</th>
+                </tr>
+              </thead>
+              <tbody id="leaderboard-body" class="divide-y divide-slate-100">
+                <!-- Render bằng JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ==================== MODAL KẾT NỐI ĐIỆN THOẠI (PEERJS) ==================== -->
+  <div id="phone-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-emerald-100 animate-pop">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-xl font-extrabold text-emerald-900">📱 Kết nối Điện thoại quét</h3>
+        <button onclick="closePhoneModal()" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 font-bold text-slate-600">✕</button>
+      </div>
+
+      <p class="text-sm text-slate-600 font-semibold mb-4">
+        Dùng camera điện thoại quét mã QR bên dưới (hoặc mở liên kết) để biến điện thoại thành máy quét từ xa không dây:
+      </p>
+
+      <div class="flex flex-col items-center bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-4 mb-4">
+        <div id="host-connect-qr" class="bg-white p-2 rounded-xl shadow-sm mb-3"></div>
+        <div class="text-sm font-bold text-emerald-800">
+          Mã phòng: <span id="host-room-code" class="font-mono text-xl text-emerald-700 bg-white px-2.5 py-0.5 rounded-lg border border-emerald-300">----</span>
+        </div>
+        <div id="host-peer-status" class="text-xs font-bold text-slate-500 mt-2">
+          Đang khởi tạo máy chủ kết nối...
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <input id="host-connect-link" type="text" readonly class="w-full text-xs font-mono bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-slate-700" />
+        <div class="flex gap-2">
+          <button onclick="copyConnectLink()" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl text-sm transition">
+            📋 Sao chép liên kết
+          </button>
+          <button onclick="closePhoneModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold px-4 py-2.5 rounded-xl text-sm transition">
+            Đóng
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== KHUNG WEBCAM DỰ PHÒNG (MÁY TÍNH) ==================== -->
+  <div id="webcam-floating" class="hidden fixed bottom-4 right-4 z-40 w-80 bg-slate-900 rounded-2xl shadow-2xl border-2 border-sky-400 overflow-hidden">
+    <div class="flex items-center justify-between px-3 py-2 bg-sky-700 text-white text-sm font-bold">
+      <span>📷 Webcam máy tính</span>
+      <button onclick="toggleWebcamScanner()" class="hover:text-amber-300">✕ Đóng</button>
+    </div>
+    <div class="relative w-full h-56">
+      <video id="host-video" class="scanner-video" autoplay playsinline muted></video>
+      <canvas id="host-canvas" class="hidden"></canvas>
+      <div id="host-cam-error" class="hidden absolute inset-0 bg-rose-700/95 text-white p-3 text-xs font-bold flex items-center justify-center text-center"></div>
+      <div id="host-scan-toast" class="hidden absolute bottom-2 inset-x-2 bg-emerald-600/95 text-white text-xs font-bold py-1.5 px-2 rounded-lg text-center"></div>
+    </div>
+  </div>
+
+  <!-- Thông báo nhanh trên máy tính -->
+  <div id="app-toast" class="hidden fixed top-20 right-4 z-50 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-xl font-bold text-sm border border-emerald-400 animate-pop"></div>
+
+  <script>
+    // ==================== 1. DỮ LIỆU 36 HỌC SINH CHÍNH XÁC ====================
+    const STUDENTS = [
+      { id: 1, name: "Lê Thị Minh Anh" },
+      { id: 2, name: "Nguyễn Nhật Minh Anh" },
+      { id: 3, name: "Lê Hữu Gia Bảo" },
+      { id: 4, name: "Nguyễn Ngọc Gia Bảo" },
+      { id: 5, name: "Trần Phan Thái Bảo" },
+      { id: 6, name: "Lê Nguyễn Ngọc Bích" },
+      { id: 7, name: "Võ Ngô Hải Bình" },
+      { id: 8, name: "Đinh Trúc Diễm" },
+      { id: 9, name: "Thái Dương" },
+      { id: 10, name: "Mai Tuấn Đạt" },
+      { id: 11, name: "Nguyễn Kim Gia Đạt" },
+      { id: 12, name: "Nguyễn Thanh Quỳnh Giao" },
+      { id: 13, name: "Lê Đặng Gia Hân" },
+      { id: 14, name: "Lưu Phạm Khánh Hân" },
+      { id: 15, name: "Huỳnh Ngọc Minh Khang" },
+      { id: 16, name: "Phạm Nguyễn Đăng Khôi" },
+      { id: 17, name: "Phan Hoàng Khôi" },
+      { id: 18, name: "Dương Xuân Kiên" },
+      { id: 19, name: "Võ Nguyễn Hoàng Kim" },
+      { id: 20, name: "Nguyễn Huỳnh Quang Long" },
+      { id: 21, name: "Ngô Sao Mai" },
+      { id: 22, name: "Lương Nguyễn Bảo Ngọc" },
+      { id: 23, name: "Nguyễn Hồng Bảo Ngọc" },
+      { id: 24, name: "Nguyễn Thanh Ngọc" },
+      { id: 25, name: "Nguyễn Ngọc Nhất Nguyên" },
+      { id: 26, name: "Trịnh Ngọc Thảo Nguyên" },
+      { id: 27, name: "Cao Minh Nhật" },
+      { id: 28, name: "Võ Quỳnh Nhi" },
+      { id: 29, name: "Thân Đình Thanh Phong" },
+      { id: 30, name: "Nguyễn Hữu Bảo Phúc" },
+      { id: 31, name: "Bùi Đào Anh Thư" },
+      { id: 32, name: "Ngô Thanh Trúc" },
+      { id: 33, name: "Trịnh Cẩm Tú" },
+      { id: 34, name: "Bùi Phan Khải Uy" },
+      { id: 35, name: "Nguyễn Ngọc Bảo Uyên" },
+      { id: 36, name: "Phạm Trần Tâm Yên" }
+    ];
+
+    // 6 sinh vật trong Hình 25.5 (vẽ bằng SVG sắc nét)
+    const ORGANISMS = [
+      {
+        code: "A", label: "Cây xoài", bg: "bg-emerald-50 border-emerald-200",
+        svg: `<svg viewBox="0 0 100 100" class="w-16 h-16 mx-auto">
+          <rect x="44" y="55" width="12" height="35" rx="4" fill="#92400e"/>
+          <circle cx="50" cy="40" r="26" fill="#16a34a"/>
+          <circle cx="34" cy="44" r="16" fill="#22c55e"/>
+          <circle cx="66" cy="44" r="16" fill="#15803d"/>
+          <ellipse cx="40" cy="42" rx="6" ry="8" fill="#facc15" transform="rotate(-15 40 42)"/>
+          <ellipse cx="61" cy="36" rx="5" ry="7" fill="#eab308" transform="rotate(20 61 36)"/>
+        </svg>`
+      },
+      {
+        code: "B", label: "Nấm", bg: "bg-amber-50 border-amber-200",
+        svg: `<svg viewBox="0 0 100 100" class="w-16 h-16 mx-auto">
+          <path d="M40 50 L60 50 L57 86 C57 90 43 90 43 86 Z" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+          <path d="M16 52 C16 20 84 20 84 52 Z" fill="#ea580c"/>
+          <circle cx="35" cy="38" r="5" fill="#fff7ed"/>
+          <circle cx="55" cy="32" r="6" fill="#fff7ed"/>
+          <circle cx="68" cy="42" r="4" fill="#fff7ed"/>
+        </svg>`
+      },
+      {
+        code: "C", label: "Rêu", bg: "bg-lime-50 border-lime-200",
+        svg: `<svg viewBox="0 0 100 100" class="w-16 h-16 mx-auto">
+          <path d="M12 78 Q50 66 88 78 L88 88 L12 88 Z" fill="#78350f"/>
+          <path d="M22 76 C22 52 34 52 34 76" fill="#65a30d"/>
+          <path d="M32 76 C32 42 48 42 48 76" fill="#84cc16"/>
+          <path d="M46 76 C46 48 60 48 60 76" fill="#65a30d"/>
+          <path d="M58 76 C58 38 74 38 74 76" fill="#4d7c0f"/>
+          <circle cx="40" cy="36" r="3" fill="#ca8a04"/>
+          <line x1="40" y1="45" x2="40" y2="36" stroke="#a16207" stroke-width="2"/>
+          <circle cx="66" cy="32" r="3" fill="#ca8a04"/>
+          <line x1="66" y1="42" x2="66" y2="32" stroke="#a16207" stroke-width="2"/>
+        </svg>`
+      },
+      {
+        code: "D", label: "Bò sữa", bg: "bg-sky-50 border-sky-200",
+        svg: `<svg viewBox="0 0 100 100" class="w-16 h-16 mx-auto">
+          <rect x="22" y="36" width="54" height="32" rx="12" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+          <circle cx="38" cy="48" r="7" fill="#1e293b"/>
+          <ellipse cx="60" cy="56" rx="8" ry="6" fill="#1e293b"/>
+          <rect x="28" y="66" width="7" height="20" rx="3" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+          <rect x="62" y="66" width="7" height="20" rx="3" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+          <circle cx="76" cy="34" r="14" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+          <ellipse cx="83" cy="39" rx="7" ry="5" fill="#fda4af"/>
+          <circle cx="73" cy="30" r="2" fill="#0f172a"/>
+          <path d="M68 22 L63 14" stroke="#92400e" stroke-width="3" stroke-linecap="round"/>
+          <path d="M80 21 L85 13" stroke="#92400e" stroke-width="3" stroke-linecap="round"/>
+        </svg>`
+      },
+      {
+        code: "E", label: "Tắc kè", bg: "bg-teal-50 border-teal-200",
+        svg: `<svg viewBox="0 0 100 100" class="w-16 h-16 mx-auto">
+          <path d="M18 66 Q40 42 74 46" fill="none" stroke="#10b981" stroke-width="11" stroke-linecap="round"/>
+          <path d="M18 66 Q12 72 22 76" fill="none" stroke="#059669" stroke-width="6" stroke-linecap="round"/>
+          <ellipse cx="78" cy="45" rx="11" ry="8" fill="#10b981"/>
+          <circle cx="81" cy="42" r="2.5" fill="#fef08a"/>
+          <circle cx="81" cy="42" r="1.2" fill="#0f172a"/>
+          <circle cx="48" cy="48" r="3" fill="#f59e0b"/>
+          <circle cx="60" cy="46" r="3" fill="#f59e0b"/>
+          <path d="M38 56 L32 68" stroke="#059669" stroke-width="4" stroke-linecap="round"/>
+          <path d="M62 52 L66 66" stroke="#059669" stroke-width="4" stroke-linecap="round"/>
+        </svg>`
+      },
+      {
+        code: "G", label: "Báo", bg: "bg-orange-50 border-orange-200",
+        svg: `<svg viewBox="0 0 100 100" class="w-16 h-16 mx-auto">
+          <rect x="20" y="38" width="54" height="28" rx="12" fill="#f59e0b"/>
+          <path d="M22 46 Q8 36 14 26" fill="none" stroke="#f59e0b" stroke-width="6" stroke-linecap="round"/>
+          <rect x="26" y="64" width="7" height="22" rx="3" fill="#d97706"/>
+          <rect x="60" y="64" width="7" height="22" rx="3" fill="#d97706"/>
+          <circle cx="76" cy="36" r="13" fill="#f59e0b"/>
+          <circle cx="68" cy="24" r="4" fill="#d97706"/>
+          <circle cx="83" cy="24" r="4" fill="#d97706"/>
+          <circle cx="80" cy="34" r="2" fill="#0f172a"/>
+          <circle cx="34" cy="48" r="2.5" fill="#451a03"/>
+          <circle cx="48" cy="44" r="2.5" fill="#451a03"/>
+          <circle cx="56" cy="54" r="2.5" fill="#451a03"/>
+        </svg>`
+      }
+    ];
+
+    // 3 câu hỏi trắc nghiệm Chặng 1
+    const QUESTIONS = [
+      {
+        id: 1,
+        text: "Câu 1: Sinh vật nào trong Hình 25.5 thuộc giới Nấm?",
+        options: {
+          A: "Cây xoài",
+          B: "Nấm",
+          C: "Rêu",
+          D: "Bò sữa"
+        },
+        correct: "B",
+        explanation: "Giải thích: Nấm (B) thuộc giới Nấm vì cơ thể không có lục lạp (không tự quang hợp) và sống cố định, không di chuyển."
+      },
+      {
+        id: 2,
+        text: "Câu 2: Những sinh vật nào trong Hình 25.5 thuộc giới Thực vật?",
+        options: {
+          A: "Cây xoài và Rêu",
+          B: "Nấm và Rêu",
+          C: "Cây xoài và Bò sữa",
+          D: "Rêu và Tắc kè"
+        },
+        correct: "A",
+        explanation: "Giải thích: Cây xoài và Rêu đều có lục lạp để quang hợp và không tự di chuyển nên thuộc giới Thực vật."
+      },
+      {
+        id: 3,
+        text: "Câu 3: Những sinh vật nào trong Hình 25.5 thuộc giới Động vật?",
+        options: {
+          A: "Cây xoài, Rêu, Báo",
+          B: "Bò sữa, Tắc kè, Nấm",
+          C: "Bò sữa, Tắc kè, Báo",
+          D: "Rêu, Bò sữa, Báo"
+        },
+        correct: "C",
+        explanation: "Giải thích: Bò sữa, Tắc kè và Báo không có lục lạp, có khả năng di chuyển để tìm thức ăn nên thuộc giới Động vật."
+      }
+    ];
+
+    // ==================== 2. TRẠNG THÁI ỨNG DỤNG ====================
+    let currentTab = 1;
+    let currentQIndex = 0;
+    // responses[qIndex] = { studentId: 'A'|'B'|'C'|'D' }
+    let responses = [{}, {}, {}];
+    let revealed = [false, false, false];
+    let scores = {}; // { studentId: { points: 0, correctCount: 0 } }
+    STUDENTS.forEach(s => { scores[s.id] = { points: 0, correctCount: 0 }; });
+
+    // AudioContext tạo âm thanh vui nhộn không cần file ngoài
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+    function playBeep(freq = 880, duration = 0.12, type = 'sine') {
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      } catch (e) {}
+    }
+    function playSuccessChord() {
+      playBeep(523.25, 0.15, 'triangle');
+      setTimeout(() => playBeep(659.25, 0.15, 'triangle'), 100);
+      setTimeout(() => playBeep(783.99, 0.28, 'triangle'), 200);
+    }
+    function playErrorSound() {
+      playBeep(220, 0.18, 'sawtooth');
+      setTimeout(() => playBeep(180, 0.22, 'sawtooth'), 120);
+    }
+
+    function showAppToast(msg) {
+      const el = document.getElementById('app-toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    // ==================== 3. KHỞI TẠO TAB 1: 36 THẺ QR ====================
+    function renderQRCards() {
+      const grid = document.getElementById('qr-cards-grid');
+      grid.innerHTML = '';
+      STUDENTS.forEach(s => {
+        const card = document.createElement('div');
+        card.className = 'qr-card shadow-sm';
+        card.innerHTML = `
+          <div class="w-full text-center border-b border-slate-200 pb-1.5 mb-2">
+            <div class="text-xs font-extrabold text-emerald-700 uppercase tracking-wider">KHTN 6 • Bài 25</div>
+            <div class="text-base font-extrabold text-slate-900 leading-tight mt-0.5">
+              ${s.id}. ${s.name}
+            </div>
+          </div>
+          <div class="qr-compass my-1">
+            <div class="qr-label top">A</div>
+            <div class="qr-label right">B</div>
+            <div class="qr-label bottom">C</div>
+            <div class="qr-label left">D</div>
+            <div class="qr-box" id="qr-host-${s.id}"></div>
+          </div>
+          <div class="w-full text-center text-[11px] font-bold text-slate-500 mt-2">
+            Giơ cạnh A / B / C / D hướng lên TRÊN
+          </div>
+        `;
+        grid.appendChild(card);
+
+        new QRCode(document.getElementById(`qr-host-${s.id}`), {
+          text: `KHTN6:${s.id}`,
+          width: 170,
+          height: 170,
+          colorDark: "#000000",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.H
+        });
+      });
+    }
+
+    // ==================== 4. CHUYỂN TAB ====================
+    function switchTab(tabNum) {
+      currentTab = tabNum;
+      document.querySelectorAll('.tab-content').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById(`tab-${tabNum}`).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach((btn, idx) => {
+        if (idx + 1 === tabNum) {
+          btn.className = 'tab-btn px-4 py-2 rounded-xl font-bold text-sm whitespace-nowrap transition bg-emerald-600 text-white shadow';
+        } else {
+          btn.className = 'tab-btn px-4 py-2 rounded-xl font-bold text-sm whitespace-nowrap transition bg-emerald-50 text-emerald-800 hover:bg-emerald-100';
+        }
+      });
+
+      if (tabNum === 2) renderQuestion();
+      if (tabNum === 3) drawMatchingLines();
+      if (tabNum === 4) renderLeaderboard();
+    }
+
+    // ==================== 5. TAB 2: CHẶNG 1 ====================
+    function renderOrganisms() {
+      const container = document.getElementById('organisms-gallery');
+      container.innerHTML = ORGANISMS.map(o => `
+        <div class="${o.bg} border-2 rounded-2xl p-2 text-center shadow-sm">
+          ${o.svg}
+          <div class="font-extrabold text-sm sm:text-base text-slate-900 mt-1">${o.code}. ${o.label}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderQuestion() {
+      const q = QUESTIONS[currentQIndex];
+      const qResp = responses[currentQIndex];
+      const isRev = revealed[currentQIndex];
+
+      document.getElementById('q-badge').textContent = `Câu ${currentQIndex + 1} / ${QUESTIONS.length}`;
+      document.getElementById('q-text').textContent = q.text;
+
+      // Render 4 phương án
+      const optBox = document.getElementById('q-options');
+      const keys = ['A', 'B', 'C', 'D'];
+      optBox.innerHTML = keys.map(k => {
+        let style = 'bg-slate-50 border-slate-200 text-slate-900';
+        let badge = 'bg-emerald-600 text-white';
+        if (isRev) {
+          if (k === q.correct) {
+            style = 'bg-emerald-100 border-emerald-500 text-emerald-950 ring-2 ring-emerald-400';
+            badge = 'bg-emerald-600 text-white';
+          } else {
+            style = 'bg-slate-50 border-slate-200 text-slate-400 opacity-70';
+            badge = 'bg-slate-400 text-white';
+          }
+        }
+        return `
+          <div class="border-2 rounded-2xl p-4 flex items-center gap-3 transition ${style}">
+            <span class="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center font-extrabold text-xl ${badge}">${k}</span>
+            <span class="font-bold text-lg sm:text-xl leading-snug">${q.options[k]}</span>
+            ${isRev && k === q.correct ? '<span class="ml-auto text-2xl">✅</span>' : ''}
+          </div>
+        `;
+      }).join('');
+
+      // Giải thích & Biểu đồ
+      const expEl = document.getElementById('q-explanation');
+      const chartCard = document.getElementById('q-chart-card');
+      const btnReveal = document.getElementById('btn-reveal');
+
+      if (isRev) {
+        expEl.textContent = q.explanation;
+        expEl.classList.remove('hidden');
+        chartCard.classList.remove('hidden');
+        btnReveal.disabled = true;
+        btnReveal.classList.add('opacity-50', 'cursor-not-allowed');
+        renderChart(qResp, q.correct);
+      } else {
+        expEl.classList.add('hidden');
+        chartCard.classList.add('hidden');
+        btnReveal.disabled = false;
+        btnReveal.classList.remove('opacity-50', 'cursor-not-allowed');
+      }
+
+      // Render bảng 36 ô tên học sinh
+      const grid = document.getElementById('student-grid');
+      const scannedCount = Object.keys(qResp).length;
+      document.getElementById('q-scanned-count').textContent = `${scannedCount} / 36 HS`;
+
+      grid.innerHTML = STUDENTS.map(s => {
+        const ans = qResp[s.id];
+        let cls = 'bg-slate-50 border-slate-200 text-slate-600';
+        let statusText = '';
+        if (ans) {
+          if (isRev) {
+            if (ans === q.correct) {
+              cls = 'bg-emerald-500 border-emerald-600 text-white shadow-sm';
+              statusText = `<span class="text-xs font-extrabold bg-white/25 px-1.5 rounded">${ans} ✓</span>`;
+            } else {
+              cls = 'bg-rose-500 border-rose-600 text-white shadow-sm';
+              statusText = `<span class="text-xs font-extrabold bg-white/25 px-1.5 rounded">${ans} ✕</span>`;
+            }
+          } else {
+            // Đang quét: sáng đèn xanh nhưng giữ bí mật đáp án
+            cls = 'bg-emerald-500 border-emerald-600 text-white shadow-sm animate-pop';
+            statusText = `<span class="text-xs font-bold">●</span>`;
+          }
+        }
+        return `
+          <div id="stu-cell-${s.id}" class="border rounded-xl px-2.5 py-2 flex items-center justify-between gap-1 text-xs font-bold transition ${cls}">
+            <span class="truncate">${s.id}. ${s.name}</span>
+            ${statusText}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderChart(qResp, correctKey) {
+      const counts = { A: 0, B: 0, C: 0, D: 0 };
+      Object.values(qResp).forEach(a => { if (counts[a] !== undefined) counts[a]++; });
+      const maxVal = Math.max(1, ...Object.values(counts));
+      const colors = { A: 'bg-sky-500', B: 'bg-amber-500', C: 'bg-violet-500', D: 'bg-rose-500' };
+
+      document.getElementById('q-chart-bars').innerHTML = ['A', 'B', 'C', 'D'].map(k => {
+        const pct = Math.round((counts[k] / maxVal) * 100);
+        const barColor = k === correctKey ? 'bg-emerald-500 ring-2 ring-emerald-300' : colors[k];
+        return `
+          <div class="flex flex-col items-center h-full justify-end">
+            <div class="text-base font-extrabold text-slate-800 mb-1">${counts[k]}</div>
+            <div class="w-full max-w-[60px] ${barColor} rounded-t-xl transition-all duration-500" style="height: ${Math.max(8, pct)}%"></div>
+            <div class="mt-2 font-extrabold text-lg ${k === correctKey ? 'text-emerald-700' : 'text-slate-600'}">
+              ${k}${k === correctKey ? ' ✅' : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function recordStudentAnswer(studentId, answer) {
+      const id = Number(studentId);
+      if (!id || id < 1 || id > 36 || !['A', 'B', 'C', 'D'].includes(answer)) return;
+      responses[currentQIndex][id] = answer;
+      if (currentTab === 2) renderQuestion();
+      playBeep(920, 0.09, 'sine');
+      const stu = STUDENTS.find(s => s.id === id);
+      if (stu) showAppToast(`✅ Đã nhận thẻ: ${stu.id}. ${stu.name}`);
+      // Đồng bộ bộ đếm về điện thoại nếu đang kết nối
+      if (hostConn && hostConn.open) {
+        hostConn.send({ type: 'count', count: Object.keys(responses[currentQIndex]).length });
+      }
+    }
+
+    function revealAnswer() {
+      if (revealed[currentQIndex]) return;
+      revealed[currentQIndex] = true;
+      const q = QUESTIONS[currentQIndex];
+      const qResp = responses[currentQIndex];
+      // Cộng điểm tự động cho các em trả lời đúng
+      Object.entries(qResp).forEach(([sid, ans]) => {
+        if (ans === q.correct) {
+          scores[sid].points += 10;
+          scores[sid].correctCount += 1;
+        }
+      });
+      playSuccessChord();
+      renderQuestion();
+      renderLeaderboard();
+    }
+
+    function resetCurrentQuestion() {
+      responses[currentQIndex] = {};
+      revealed[currentQIndex] = false;
+      renderQuestion();
+      if (hostConn && hostConn.open) {
+        hostConn.send({ type: 'count', count: 0 });
+      }
+      showAppToast('🔄 Đã làm mới câu hỏi để quét lại.');
+    }
+
+    function prevQuestion() {
+      if (currentQIndex > 0) { currentQIndex--; renderQuestion(); }
+    }
+    function nextQuestion() {
+      if (currentQIndex < QUESTIONS.length - 1) { currentQIndex++; renderQuestion(); }
+    }
+
+    // ==================== 6. TAB 3: CHẶNG 2 - GHÉP NỐI ====================
+    const CORRECT_PAIRS = { fungi: 'c', plant: 'a', animal: 'b' };
+    let selectedLeft = null;
+    let matchedPairs = {}; // { leftKey: rightKey }
+
+    function selectLeft(key) {
+      if (matchedPairs[key]) return;
+      selectedLeft = key;
+      document.querySelectorAll('.match-left').forEach(btn => {
+        const k = btn.dataset.left;
+        btn.classList.remove('ring-4', 'ring-emerald-500', 'scale-[1.03]');
+        if (k === key) btn.classList.add('ring-4', 'ring-emerald-500', 'scale-[1.03]');
+      });
+      playBeep(520, 0.06, 'sine');
+    }
+
+    function selectRight(rKey) {
+      if (!selectedLeft) {
+        showAppToast('👉 Hãy chọn 1 mục ở Cột A trước nhé!');
+        return;
+      }
+      if (Object.values(matchedPairs).includes(rKey)) return;
+
+      const leftBtn = document.querySelector(`.match-left[data-left="${selectedLeft}"]`);
+      const rightBtn = document.querySelector(`.match-right[data-right="${rKey}"]`);
+
+      if (CORRECT_PAIRS[selectedLeft] === rKey) {
+        // Nối đúng!
+        matchedPairs[selectedLeft] = rKey;
+        leftBtn.classList.remove('ring-4', 'ring-emerald-500', 'scale-[1.03]');
+        leftBtn.classList.add('opacity-90', 'border-emerald-600', 'bg-emerald-100');
+        rightBtn.classList.add('opacity-90', 'border-emerald-600', 'bg-emerald-100');
+        selectedLeft = null;
+        playSuccessChord();
+        drawMatchingLines();
+
+        if (Object.keys(matchedPairs).length === 3) {
+          document.getElementById('match-success-banner').classList.remove('hidden');
+        }
+      } else {
+        // Nối sai -> rung nhẹ báo lỗi
+        playErrorSound();
+        rightBtn.classList.remove('animate-shake');
+        void rightBtn.offsetWidth;
+        rightBtn.classList.add('animate-shake', 'border-rose-500', 'bg-rose-50');
+        setTimeout(() => rightBtn.classList.remove('border-rose-500', 'bg-rose-50'), 600);
+      }
+    }
+
+    function drawMatchingLines() {
+      const svg = document.getElementById('matching-svg');
+      const board = document.getElementById('matching-board');
+      if (!svg || !board) return;
+      const bRect = board.getBoundingClientRect();
+      if (bRect.width === 0) return;
+
+      const lineColors = { fungi: '#d97706', plant: '#10b981', animal: '#0284c7' };
+      svg.innerHTML = '';
+
+      Object.entries(matchedPairs).forEach(([lKey, rKey]) => {
+        const lEl = document.querySelector(`.match-left[data-left="${lKey}"]`);
+        const rEl = document.querySelector(`.match-right[data-right="${rKey}"]`);
+        if (!lEl || !rEl) return;
+        const lRect = lEl.getBoundingClientRect();
+        const rRect = rEl.getBoundingClientRect();
+
+        const x1 = lRect.right - bRect.left;
+        const y1 = lRect.top + lRect.height / 2 - bRect.top;
+        const x2 = rRect.left - bRect.left;
+        const y2 = rRect.top + rRect.height / 2 - bRect.top;
+        const cx = (x1 + x2) / 2;
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`);
+        path.setAttribute('stroke', lineColors[lKey] || '#10b981');
+        path.setAttribute('stroke-width', '5');
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(path);
+      });
+    }
+
+    function resetMatchingGame() {
+      matchedPairs = {};
+      selectedLeft = null;
+      document.getElementById('matching-svg').innerHTML = '';
+      document.getElementById('match-success-banner').classList.add('hidden');
+      document.querySelectorAll('.match-left').forEach(b => {
+        b.classList.remove('ring-4', 'ring-emerald-500', 'scale-[1.03]', 'opacity-90', 'border-emerald-600', 'bg-emerald-100');
+      });
+      document.querySelectorAll('.match-right').forEach(b => {
+        b.classList.remove('opacity-90', 'border-emerald-600', 'bg-emerald-100', 'border-rose-500', 'bg-rose-50');
+      });
+    }
+
+    window.addEventListener('resize', () => {
+      if (currentTab === 3) drawMatchingLines();
+    });
+
+    // ==================== 7. TAB 4: BẢNG VÀNG TỔNG KẾT ====================
+    function renderLeaderboard() {
+      const sorted = STUDENTS.map(s => ({
+        ...s,
+        points: scores[s.id]?.points || 0,
+        correctCount: scores[s.id]?.correctCount || 0
+      })).sort((a, b) => b.points - a.points || a.id - b.id);
+
+      document.getElementById('leaderboard-body').innerHTML = sorted.map((s, idx) => {
+        let rankBadge = `${idx + 1}`;
+        let rowBg = idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/60';
+        if (idx === 0 && s.points > 0) { rankBadge = '🥇'; rowBg = 'bg-amber-50'; }
+        else if (idx === 1 && s.points > 0) { rankBadge = '🥈'; rowBg = 'bg-slate-100'; }
+        else if (idx === 2 && s.points > 0) { rankBadge = '🥉'; rowBg = 'bg-orange-50/70'; }
+        return `
+          <tr class="${rowBg} hover:bg-emerald-50 transition">
+            <td class="py-3 px-4 text-center font-extrabold text-xl">${rankBadge}</td>
+            <td class="py-3 px-4 text-center font-bold text-slate-600">${s.id}</td>
+            <td class="py-3 px-4 font-bold text-slate-900 text-base">${s.name}</td>
+            <td class="py-3 px-4 text-center font-bold text-emerald-700">${s.correctCount} / 3</td>
+            <td class="py-3 px-4 text-center font-extrabold text-lg text-amber-600">${s.points}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function resetAllScores() {
+      STUDENTS.forEach(s => { scores[s.id] = { points: 0, correctCount: 0 }; });
+      responses = [{}, {}, {}];
+      revealed = [false, false, false];
+      renderLeaderboard();
+      renderQuestion();
+      showAppToast('Đã đặt lại toàn bộ điểm số.');
+    }
+
+    // ==================== 8. THUẬT TOÁN XÁC ĐỊNH HƯỚNG XOAY THẺ QR (jsQR) ====================
+    function detectAnswerFromCorners(loc) {
+      const tl = loc.topLeftCorner;
+      const tr = loc.topRightCorner;
+      const dx = tr.x - tl.x;
+      const dy = tr.y - tl.y;
+      const angle = Math.atan2(dy, dx) * (180 / Math.PI); // độ [-180, 180]
+      // Khi thẻ chuẩn (A ở trên): topLeft -> topRight hướng sang phải (angle ≈ 0°)
+      // Khi xoay 90° ngược chiều kim đồng hồ (B ở trên): angle ≈ -90°
+      // Khi xoay 180° (C ở trên): angle ≈ ±180°
+      // Khi xoay 90° theo chiều kim đồng hồ (D ở trên): angle ≈ +90°
+      if (angle >= -45 && angle < 45) return 'A';
+      if (angle >= -135 && angle < -45) return 'B';
+      if (angle >= 45 && angle < 135) return 'D';
+      return 'C';
+    }
+
+    // ==================== 9. PEERJS KẾT NỐI MÁY TÍNH <-> ĐIỆN THOẠI ====================
+    let hostPeer = null;
+    let hostConn = null;
+    let hostRoomCode = null;
+
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function openPhoneModal() {
+      document.getElementById('phone-modal').classList.remove('hidden');
+      if (!hostPeer) initHostPeer();
+    }
+    function closePhoneModal() {
+      document.getElementById('phone-modal').classList.add('hidden');
+    }
+
+    function copyConnectLink() {
+      const input = document.getElementById('host-connect-link');
+      if (!input || !input.value) {
+        showAppToast('⚠️ Chưa có liên kết để sao chép.');
+        return;
+      }
+      input.select();
+      input.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        showAppToast('📋 Đã sao chép liên kết kết nối!');
+      } catch (err) {
+        showAppToast('⚠️ Không thể tự động sao chép. Hãy chọn và copy thủ công.');
+      }
+    }
+
+    function initHostPeer() {
+      hostRoomCode = generateRoomCode();
+      document.getElementById('host-room-code').textContent = hostRoomCode;
+      document.getElementById('host-peer-status').textContent = 'Đang khởi tạo mã phòng...';
+
+      const url = new URL(window.location.href);
+      url.searchParams.set('mode', 'scanner');
+      url.searchParams.set('room', hostRoomCode);
+      const link = url.toString();
+
+      document.getElementById('host-connect-link').value = link;
+      const qrBox = document.getElementById('host-connect-qr');
+      qrBox.innerHTML = '';
+      new QRCode(qrBox, { text: link, width: 180, height: 180 });
+
+      // Kiểm tra nếu PeerJS chưa tải hoặc môi trường chặn WebSocket (như Canvas Preview)
+      try {
+        if (typeof Peer === 'undefined') {
+          throw new Error('PeerJS unavailable');
+        }
+        const peerId = `khtn6-b25-${hostRoomCode}`;
+        hostPeer = new Peer(peerId);
+
+        hostPeer.on('open', () => {
+          document.getElementById('host-peer-status').textContent = '⏳ Đang chờ điện thoại quét mã kết nối...';
+        });
+
+        hostPeer.on('connection', conn => {
+          hostConn = conn;
+          conn.on('open', () => {
+            document.getElementById('host-peer-status').textContent = '✅ Đã kết nối Điện thoại quét thành công!';
+            const badge = document.getElementById('phone-status-badge');
+            badge.classList.remove('hidden');
+            badge.classList.add('flex');
+            playSuccessChord();
+            showAppToast('✅ Đã kết nối Điện thoại quét!');
+            conn.send({ type: 'count', count: Object.keys(responses[currentQIndex]).length });
+          });
+
+          conn.on('data', data => {
+            if (data && data.studentId && data.answer) {
+              recordStudentAnswer(data.studentId, data.answer);
+            }
+          });
+
+          conn.on('close', () => {
+            const badge = document.getElementById('phone-status-badge');
+            badge.classList.add('hidden');
+            badge.classList.remove('flex');
+            showAppToast('⚠️ Điện thoại quét đã ngắt kết nối.');
+          });
+        });
+
+        hostPeer.on('error', err => {
+          const statusEl = document.getElementById('host-peer-status');
+          if (err && (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error')) {
+            statusEl.textContent = '⚠️ Môi trường xem trước chặn WebSocket. Hãy tải file HTML về máy để kết nối điện thoại, hoặc dùng "Webcam dự phòng".';
+          } else {
+            statusEl.textContent = 'Lỗi kết nối: ' + (err.type || err.message);
+          }
+        });
+      } catch (err) {
+        hostPeer = null;
+        document.getElementById('host-peer-status').textContent = '⚠️ Môi trường xem trước (Canvas) chặn WebSocket. Vui lòng tải file .html về mở trực tiếp trên trình duyệt để kết nối điện thoại quét!';
+      }
+    }
+
+    function scanHostLoop() {
+      if (!hostScanActive) return;
+      const video = document.getElementById('host-video');
+      const canvas = document.getElementById('host-canvas');
+      if (video.readyState === video.HAVE_ENOUGH_DATA) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
+        if (code && code.data && code.data.startsWith('KHTN6:')) {
+          const sid = Number(code.data.split(':')[1]);
+          const ans = detectAnswerFromCorners(code.location);
+          const now = Date.now();
+          if (!lastHostScan[sid] || now - lastHostScan[sid] > 1800) {
+            lastHostScan[sid] = now;
+            recordStudentAnswer(sid, ans);
+            const toast = document.getElementById('host-scan-toast');
+            const stu = STUDENTS.find(s => s.id === sid);
+            toast.textContent = `${stu ? stu.name : sid} → ${ans}`;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 1200);
+          }
+        }
+      }
+      requestAnimationFrame(scanHostLoop);
+    }
+
+    // ==================== 11. CHẾ ĐỘ MÁY QUÉT ĐIỆN THOẠI (?mode=scanner) ====================
+    let mobileStream = null;
+    let mobileFacingMode = 'environment';
+    let mobilePeer = null;
+    let mobileConn = null;
+    let mobileScanActive = false;
+    let mobileScannedSet = new Set();
+    let lastMobileScan = {};
+
+    function enterMobileScannerMode(roomCode) {
+      document.getElementById('host-app').classList.add('hidden');
+      document.getElementById('mobile-scanner-view').classList.remove('hidden');
+      document.getElementById('mobile-room-badge').textContent = `Phòng: ${roomCode || '----'}`;
+
+      // Kết nối PeerJS về máy tính
+      if (roomCode) {
+        const statusEl = document.getElementById('scanner-conn-text');
+        const dotEl = document.getElementById('scanner-conn-dot');
+        try {
+          if (typeof Peer === 'undefined') throw new Error('PeerJS unavailable');
+          mobilePeer = new Peer();
+          mobilePeer.on('open', () => {
+            mobileConn = mobilePeer.connect(`khtn6-b25-${roomCode}`);
+            mobileConn.on('open', () => {
+              statusEl.textContent = '✅ Đã kết nối máy tính';
+              dotEl.className = 'inline-block w-3 h-3 rounded-full bg-emerald-300';
+              playSuccessChord();
+            });
+            mobileConn.on('data', data => {
+              if (data && data.type === 'count') {
+                document.getElementById('scanner-counter').textContent = `Đã quét: ${data.count}/36 HS`;
+              }
+            });
+            mobileConn.on('error', () => {
+              statusEl.textContent = '❌ Lỗi kết nối máy tính';
+              dotEl.className = 'inline-block w-3 h-3 rounded-full bg-rose-400';
+            });
+          });
+          mobilePeer.on('error', () => {
+            statusEl.textContent = '⚠️ Môi trường chặn WebSocket';
+            dotEl.className = 'inline-block w-3 h-3 rounded-full bg-amber-400';
+          });
+        } catch (err) {
+          statusEl.textContent = '⚠️ Môi trường chặn WebSocket (hãy mở bằng trình duyệt)';
+          dotEl.className = 'inline-block w-3 h-3 rounded-full bg-amber-400';
+        }
+      }
+      requestAnimationFrame(scanMobileLoop);
+    }
+
+    function exitScannerMode() {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('mode');
+      url.searchParams.delete('room');
+      window.location.href = url.toString();
+    }
+
+    // ==================== 12. KHỞI ĐỘNG ỨNG DỤNG ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('mode') === 'scanner') {
+        enterMobileScannerMode(params.get('room'));
+      } else {
+        renderQRCards();
+        renderOrganisms();
+        renderQuestion();
+        renderLeaderboard();
+      }
+    });
+  </script>
+</body>
+</html>
